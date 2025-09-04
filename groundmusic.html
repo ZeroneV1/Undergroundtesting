@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Music Player</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsmediatags@3.9.7/dist/jsmediatags.min.js"></script>
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #000000;
+        }
+        .main-container, .modal-card {
+            background-color: rgba(10, 2, 20, 0.65); /* A slightly purple-tinted, 65% opaque background */
+            border: 1px solid #9333ea80; /* Made the border slightly transparent too */
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px); /* For Safari compatibility */
+        }
+        .page-content::-webkit-scrollbar, .playlist-modal-song-list::-webkit-scrollbar, .youtube-results::-webkit-scrollbar, #creation-song-list::-webkit-scrollbar { width: 6px; }
+        .page-content::-webkit-scrollbar-track, .playlist-modal-song-list::-webkit-scrollbar-track, .youtube-results::-webkit-scrollbar-track, #creation-song-list::-webkit-scrollbar-track { background: transparent; }
+        .page-content::-webkit-scrollbar-thumb, .playlist-modal-song-list::-webkit-scrollbar-thumb, .youtube-results::-webkit-scrollbar-thumb, #creation-song-list::-webkit-scrollbar-thumb { background: #581c87; border-radius: 0; }
+        
+        input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 5px; background: #4a4a4a; cursor: pointer; transition: background 0.2s; border-radius: 0; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; background: #f3f4f6; cursor: pointer; transition: background 0.2s; border-radius: 9999px; }
+        input[type="range"]:hover::-webkit-slider-thumb { background: #a855f7; }
+
+        .nav-btn.active-nav { color: #9333ea;}
+        .active-song-row { background-color: #27272a; }
+        .active-song-row .title-cell { color: #a855f7 !important; }
+
+        .modal-backdrop { background-color: rgba(0,0,0,0.7); backdrop-filter: blur(4px); }
+        .playlist-song-selected { background-color: rgba(168, 85, 247, 0.2); border-left: 2px solid #a855f7; }
+        ::selection { background-color: #a855f7; color: #ffffff; }
+        .active-sort { color: #a855f7; }
+        #youtube-player { position: absolute; top: -9999px; left: -9999px; }
+
+        .page { transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out; }
+        .page.hidden { opacity: 0; transform: translateY(10px); pointer-events: none; position: absolute; }
+    </style>
+    <style>
+        @keyframes aurora {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        body {
+            background: linear-gradient(125deg, #000000 25%, #1d0c3d 50%, #0c0a2e 75%);
+            background-size: 400% 400%;
+            animation: aurora 15s ease infinite;
+        }
+    </style>
+</head>
+<body class="text-gray-300 flex items-center justify-center min-h-screen p-4">
+
+    <div class="main-container w-full max-w-md shadow-2xl flex flex-col overflow-hidden h-[650px]">
+
+        <div class="p-4 space-y-3 border-b border-gray-900">
+            <div class="flex items-center gap-4">
+                <div id="current-art" class="h-16 w-16 bg-black flex items-center justify-center shrink-0 shadow-md">
+                     <i id="current-art-icon" data-lucide="music-2" class="text-gray-400"></i>
+                     <img id="current-art-img" src="" class="h-full w-full object-cover hidden" alt="Album Art"/>
+                </div>
+                <div class="truncate flex-grow">
+                    <p id="current-song-title" class="font-bold text-white text-lg truncate">Welcome!</p>
+                    <p id="current-song-artist" class="text-gray-400 text-sm truncate">Upload or search to begin</p>
+                </div>
+            </div>
+             <div class="w-full flex items-center gap-3 text-xs text-gray-400">
+                <span id="current-time" class="w-8 text-left">0:00</span>
+                <input type="range" id="progress-bar" value="0" min="0" class="flex-grow">
+                <span id="total-duration" class="w-8 text-right">0:00</span>
+            </div>
+             <div class="flex items-center justify-between">
+                 <button id="shuffle-btn" class="text-gray-400 hover:text-white p-2 disabled:opacity-50 relative"><i data-lucide="shuffle" class="w-5 h-5"></i>
+                    <div id="shuffle-dot" class="absolute bottom-1 right-1 w-1.5 h-1.5 bg-purple-500 hidden ring-2 ring-black"></div>
+                 </button>
+                <div class="flex items-center gap-2">
+                    <button id="prev-btn" class="text-gray-300 hover:text-white p-2 disabled:opacity-50"><i data-lucide="skip-back" class="w-6 h-6"></i></button>
+                    <button id="play-pause-btn" class="bg-white text-black h-12 w-12 rounded-full flex items-center justify-center hover:scale-105 transition-transform focus:outline-none disabled:opacity-50 disabled:scale-100">
+                       <i id="play-icon" data-lucide="play" class="ml-1"></i>
+                       <i id="pause-icon" data-lucide="pause" class="hidden"></i>
+                    </button>
+                    <button id="next-btn" class="text-gray-300 hover:text-white p-2 disabled:opacity-50"><i data-lucide="skip-forward" class="w-6 h-6"></i></button>
+                </div>
+                <button id="repeat-btn" class="text-gray-400 hover:text-white p-2 disabled:opacity-50"><i data-lucide="repeat" class="w-5 h-5"></i></button>
+            </div>
+        </div>
+
+        <main class="flex-grow flex flex-col overflow-hidden">
+            <div class="page-content relative flex-grow overflow-y-auto">
+                <div id="page-home" class="page p-4 space-y-4">
+                     <h2 class="text-2xl font-bold text-white">Home</h2>
+                     <p class="text-sm text-gray-400">Search for new music or upload your own</p>
+                        <form id="Youtube-form" class="relative flex items-center">
+                        <input type="text" id="Youtube-input" placeholder="Search" class="w-full bg-black text-white p-3 pr-10 border border-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        <button type="button" id="youtube-clear-btn" class="absolute top-1/2 right-3 -translate-y-1/2 text-purple-500 hover:text-purple-300 hidden">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </form>
+                    <div id="youtube-results" class="space-y-2"></div>
+                    <div id="upload-area" class="w-full border-2 border-dashed border-gray-700 p-6 text-center cursor-pointer hover:border-purple-500 hover:bg-black/50 transition-all">
+                        <div class="flex flex-col items-center justify-center">
+                            <i data-lucide="upload-cloud" class="w-10 h-10 text-gray-400 mb-2"></i>
+                            <p class="font-semibold text-white">Upload Music</p>
+                            <p class="text-xs text-gray-400">Drag & drop or click</p>
+                        </div>
+                        <input type="file" id="file-input" class="hidden" multiple accept="audio/*">
+                    </div>
+                </div>
+                
+                <div id="page-library" class="page hidden">
+                    <div id="playlist-header" class="hidden p-4"></div>
+                    <div class="flex justify-between items-center p-4 border-b border-gray-900">
+                        <h2 class="text-2xl font-bold text-white" id="library-title">Library</h2>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs text-gray-400">Sort:</span>
+                            <button data-sort="a-z" title="Sort A-Z" class="text-gray-400 hover:text-white p-1"><i data-lucide="arrow-down-a-z" class="w-4 h-4 pointer-events-none"></i></button>
+                            <button data-sort="z-a" title="Sort Z-A" class="text-gray-400 hover:text-white p-1"><i data-lucide="arrow-down-z-a" class="w-4 h-4 pointer-events-none"></i></button>
+                            <button data-sort="date" title="Sort by Date Added" class="text-gray-400 hover:text-white p-1 active-sort"><i data-lucide="history" class="w-4 h-4 pointer-events-none"></i></button>
+                        </div>
+                    </div>
+                    <div id="library-view" class="hidden">
+                        <div id="song-list-container"></div>
+                    </div>
+                    <div id="empty-library-message" class="text-center py-10 px-4"></div>
+                </div>
+                
+                <div id="page-playlists" class="page hidden">
+                     <div class="flex justify-between items-center p-4 border-b border-gray-900">
+                        <h2 class="text-2xl font-bold text-white">Playlists</h2>
+                        <button id="create-playlist-btn" class="flex-shrink-0 flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white font-semibold px-3 py-1.5 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-black focus:ring-white">
+                            <i data-lucide="plus" class="w-4 h-4"></i> New
+                        </button>
+                    </div>
+                    <div id="playlists-grid" class="p-2 space-y-2"></div>
+                </div>
+
+                <!-- Create Playlist Page -->
+                <div id="page-create-playlist" class="page hidden flex flex-col h-full">
+                    <div class="flex justify-between items-center p-4 border-b border-gray-900 flex-shrink-0">
+                        <h2 class="text-2xl font-bold text-white">New Playlist</h2>
+                        <div class="flex items-center gap-2">
+                             <button id="cancel-creation-btn" class="px-4 py-1.5 text-white hover:bg-gray-800 transition-colors text-sm font-semibold focus:outline-none">Cancel</button>
+                             <button id="save-creation-btn" class="px-4 py-1.5 bg-purple-600 text-white font-semibold hover:bg-purple-500 transition-colors text-sm focus:outline-none">Save</button>
+                        </div>
+                    </div>
+                    <div class="p-4 flex-shrink-0">
+                         <label for="new-playlist-name-input" class="text-sm font-medium text-gray-400 mb-2 block">Name</label>
+                         <input type="text" id="new-playlist-name-input" placeholder="My Awesome Playlist" class="w-full bg-black text-white p-3 border border-gray-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                    </div>
+                    <p class="px-4 text-gray-400 mb-2 text-sm flex-shrink-0">Select songs to add:</p>
+                    <div id="creation-song-list" class="flex-grow overflow-y-auto px-2 pb-4">
+                        <!-- Song list for selection will be rendered here -->
+                    </div>
+                </div>
+            </div>
+            <nav class="flex-shrink-0 grid grid-cols-3 gap-2 p-2 bg-black/30 border-t border-purple-600">
+                <a href="#" id="nav-home" class="nav-btn flex flex-col items-center gap-1 p-2 transition-colors font-semibold text-sm focus:outline-none text-gray-400 hover:bg-gray-900">
+                    <i data-lucide="home" class="w-5 h-5"></i> Home
+                </a>
+                <a href="#" id="nav-library" class="nav-btn flex flex-col items-center gap-1 p-2 transition-colors font-semibold text-sm focus:outline-none text-gray-400 hover:bg-gray-900">
+                    <i data-lucide="library" class="w-5 h-5"></i> Library
+                </a>
+                <a href="#" id="nav-playlists" class="nav-btn flex flex-col items-center gap-1 p-2 transition-colors font-semibold text-sm focus:outline-none text-gray-400 hover:bg-gray-900">
+                    <i data-lucide="list-music" class="w-5 h-5"></i> Playlists
+                </a>
+            </nav>
+        </main>
+        
+        <div id="context-menu" class="absolute z-40 bg-black shadow-lg py-1 min-w-[220px] border border-gray-800 hidden"><div id="context-menu-content"></div></div>
+        <div id="confirmation-modal" class="fixed inset-0 z-50 flex items-center justify-center modal-backdrop hidden p-4"><div class="modal-card p-6 shadow-xl w-full max-w-sm text-center"><h3 id="confirmation-title" class="text-white font-bold text-lg mb-2">Are you sure?</h3><p id="confirmation-text" class="text-gray-300 mb-6"></p><div class="flex justify-center gap-4"><button id="confirmation-cancel-btn" class="px-6 py-2 text-white font-semibold hover:bg-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-500">Cancel</button><button id="confirmation-confirm-btn" class="px-6 py-2 bg-red-600 text-white font-semibold hover:bg-red-500 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-black focus:ring-red-500">Confirm</button></div></div></div>
+        <div id="message-modal" class="fixed inset-0 z-50 flex items-center justify-center modal-backdrop hidden p-4"><div class="modal-card p-6 shadow-xl w-full max-w-sm text-center"><p id="message-text" class="text-white mb-4"></p><button id="message-ok-btn" class="px-6 py-2 bg-purple-600 text-white font-semibold hover:bg-purple-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-black focus:ring-white">OK</button></div></div>
+        
+        <audio id="audio-player"></audio>
+        <div id="youtube-player-container"><div id="youtube-player"></div></div>
+    </div>
+
+    <script>
+    // --- YouTube API Integration ---
+    const YOUTUBE_API_KEY = 'AIzaSyCaajRvjcT_8SncBko4oTfPVh-kum62lNA'; // <-- IMPORTANT: REPLACE WITH YOUR KEY
+    let ytPlayer;
+    let ytPlayerReady = false;
+    let ytTimeUpdateInterval;
+
+    function onYouTubeIframeAPIReady() {
+        ytPlayer = new YT.Player('youtube-player', {
+            height: '195', width: '320',
+            playerVars: { 'playsinline': 1, 'controls': 0, 'disablekb': 1 },
+            events: { 'onReady': () => { ytPlayerReady = true; }, 'onStateChange': onPlayerStateChange }
+        });
+    }
+
+    function onPlayerStateChange(event) {
+        const aPlayer = document.getElementById('audio-player');
+        if (event.data === YT.PlayerState.PLAYING) { aPlayer.dispatchEvent(new Event('play')); startYTProgressTimer(); } 
+        else if (event.data === YT.PlayerState.PAUSED) { aPlayer.dispatchEvent(new Event('pause')); stopYTProgressTimer(); } 
+        else if (event.data === YT.PlayerState.ENDED) { stopYTProgressTimer(); aPlayer.dispatchEvent(new Event('ended')); }
+    }
+    
+    function startYTProgressTimer() { stopYTProgressTimer(); const aPlayer = document.getElementById('audio-player'); ytTimeUpdateInterval = setInterval(() => { aPlayer.dispatchEvent(new Event('timeupdate')); }, 250); }
+    function stopYTProgressTimer() { clearInterval(ytTimeUpdateInterval); }
+
+    // --- IndexedDB for Local Songs ---
+    const DB_NAME = 'musicPlayerDB';
+    const DB_VERSION = 1;
+    const SONG_STORE_NAME = 'songs';
+    let db;
+
+    function openDB() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, DB_VERSION);
+            request.onerror = (event) => reject('Error opening DB');
+            request.onsuccess = (event) => {
+                db = event.target.result;
+                resolve(db);
+            };
+            request.onupgradeneeded = (event) => {
+                const db = event.target.result;
+                db.createObjectStore(SONG_STORE_NAME, { keyPath: 'id' });
+            };
+        });
+    }
+
+    function dbAddSong(song) {
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction([SONG_STORE_NAME], 'readwrite');
+            const store = transaction.objectStore(SONG_STORE_NAME);
+            const request = store.add(song);
+            request.onsuccess = resolve;
+            request.onerror = (event) => reject('Error adding song: ' + event.target.error);
+        });
+    }
+    
+    function dbGetSong(songId) {
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction([SONG_STORE_NAME], 'readonly');
+            const store = transaction.objectStore(SONG_STORE_NAME);
+            const request = store.get(songId);
+            request.onsuccess = (event) => resolve(event.target.result);
+            request.onerror = (event) => reject('Error getting song: ' + event.target.error);
+        });
+    }
+    
+    function dbGetAllSongs() {
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction([SONG_STORE_NAME], 'readonly');
+            const store = transaction.objectStore(SONG_STORE_NAME);
+            const request = store.getAll();
+            request.onsuccess = (event) => resolve(event.target.result);
+            request.onerror = (event) => reject('Error getting all songs: ' + event.target.error);
+        });
+    }
+
+    function dbDeleteSong(songId) {
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction([SONG_STORE_NAME], 'readwrite');
+            const store = transaction.objectStore(SONG_STORE_NAME);
+            const request = store.delete(songId);
+            request.onsuccess = resolve;
+            request.onerror = (event) => reject('Error deleting song: ' + event.target.error);
+        });
+    }
+
+
+    document.addEventListener('DOMContentLoaded', () => {
+        lucide.createIcons();
+        const pages = document.querySelectorAll('.page');
+        const navLinks = document.querySelectorAll('.nav-btn');
+        const navHome = document.getElementById('nav-home');
+        const navLibrary = document.getElementById('nav-library');
+        const navPlaylists = document.getElementById('nav-playlists');
+        const libraryTitle = document.getElementById('library-title');
+        const playlistHeader = document.getElementById('playlist-header');
+        const uploadArea = document.getElementById('upload-area'), fileInput = document.getElementById('file-input');
+        const youtubeSearchForm = document.getElementById('Youtube-form'), youtubeSearchInput = document.getElementById('Youtube-input'), youtubeResultsContainer = document.getElementById('youtube-results'), youtubeClearBtn = document.getElementById('youtube-clear-btn');
+        const libraryView = document.getElementById('library-view'), emptyLibraryMessage = document.getElementById('empty-library-message');
+        const songListContainer = document.getElementById('song-list-container');
+        const sortButtons = document.querySelectorAll('[data-sort]');
+        const audioPlayer = document.getElementById('audio-player'), playPauseBtn = document.getElementById('play-pause-btn');
+        const playIcon = document.getElementById('play-icon'), pauseIcon = document.getElementById('pause-icon');
+        const prevBtn = document.getElementById('prev-btn'), nextBtn = document.getElementById('next-btn');
+        const shuffleBtn = document.getElementById('shuffle-btn'), repeatBtn = document.getElementById('repeat-btn');
+        const shuffleDot = document.getElementById('shuffle-dot');
+        const currentSongTitle = document.getElementById('current-song-title'), currentSongArtist = document.getElementById('current-song-artist');
+        const currentArtIcon = document.getElementById('current-art-icon'), currentArtImg = document.getElementById('current-art-img');
+        const progressBar = document.getElementById('progress-bar'), currentTimeEl = document.getElementById('current-time'), totalDurationEl = document.getElementById('total-duration');
+        const createPlaylistBtn = document.getElementById('create-playlist-btn');
+        const newPlaylistNameInput = document.getElementById('new-playlist-name-input'), saveCreationBtn = document.getElementById('save-creation-btn'), cancelCreationBtn = document.getElementById('cancel-creation-btn');
+        const creationSongList = document.getElementById('creation-song-list');
+        const playlistsGrid = document.getElementById('playlists-grid');
+        const contextMenu = document.getElementById('context-menu'), contextMenuContent = document.getElementById('context-menu-content');
+        const confirmationModal = document.getElementById('confirmation-modal'), confirmationTitle = document.getElementById('confirmation-title'), confirmationText = document.getElementById('confirmation-text'), confirmationCancelBtn = document.getElementById('confirmation-cancel-btn'), confirmationConfirmBtn = document.getElementById('confirmation-confirm-btn');
+        const messageModal = document.getElementById('message-modal'), messageText = document.getElementById('message-text'), messageOkBtn = document.getElementById('message-ok-btn');
+
+        let allSongs = [], playlists = [], songsInView = [], currentSongIndexInView = -1, currentlyPlayingSongId = null;
+        let selectedSongsForCreation = new Set();
+        let currentView = { type: 'home' };
+        let activePlayerType = 'file';
+        let isPlaying = false;
+        let confirmAction = null;
+        let isRenaming = false;
+        let repeatState = 'none';
+        let isShuffled = false;
+        let currentSortOrder = 'date';
+        
+        const libraryLoadPromise = new Promise((resolve, reject) => {
+            const startTime = Date.now();
+            const checkInterval = setInterval(() => {
+                if (window.jsmediatags) { clearInterval(checkInterval); resolve(); } 
+                else if (Date.now() - startTime > 5000) { clearInterval(checkInterval); reject(new Error('Metadata library failed to load.')); }
+            }, 100);
+        });
+        libraryLoadPromise.catch(error => { console.error(error); if (!window.metadata_error_shown) { showMessage("Could not load metadata library. Song details might be incomplete."); window.metadata_error_shown = true; } });
+
+        // --- Data Persistence Functions ---
+        const savePlaylists = () => {
+            localStorage.setItem('musicPlayerPlaylists', JSON.stringify(playlists));
+        };
+        const saveYoutubeSongs = () => {
+            const ytSongs = allSongs.filter(s => s.type === 'youtube');
+            localStorage.setItem('musicPlayerYoutubeSongs', JSON.stringify(ytSongs));
+        };
+
+        const loadInitialData = async () => {
+            try {
+                await openDB();
+                const fileSongs = await dbGetAllSongs();
+                const ytSongsJSON = localStorage.getItem('musicPlayerYoutubeSongs');
+                const playlistsJSON = localStorage.getItem('musicPlayerPlaylists');
+
+                const ytSongs = ytSongsJSON ? JSON.parse(ytSongsJSON) : [];
+                playlists = playlistsJSON ? JSON.parse(playlistsJSON) : [];
+                
+                // Recreate blob URLs for file songs
+                const processedFileSongs = fileSongs.map(song => {
+                    const { file, ...rest } = song;
+                    return rest;
+                });
+                
+                allSongs = [...processedFileSongs, ...ytSongs].map(s => ({...s, dateAdded: s.dateAdded || Date.now() }));
+                
+                showPage('home'); // Start on home page
+            } catch (error) {
+                console.error("Failed to load data:", error);
+                showMessage("Could not load your saved music library.");
+            }
+        };
+
+        const showPage = (pageId, viewDetails = {}) => {
+            currentView = { type: pageId, ...viewDetails };
+            
+            pages.forEach(page => {
+                if (!page.classList.contains('hidden')) {
+                    page.classList.add('hidden');
+                }
+            });
+            document.getElementById('page-' + pageId).classList.remove('hidden');
+
+            navLinks.forEach(link => link.classList.remove('active-nav'));
+            if (pageId === 'library' && currentView.name !== 'Your Library') {
+                navPlaylists.classList.add('active-nav');
+            } else {
+                const navBtn = document.getElementById('nav-' + pageId);
+                if (navBtn) navBtn.classList.add('active-nav');
+            }
+            
+            if (pageId === 'library') { renderLibraryView(); } 
+            else if (pageId === 'playlists') { renderPlaylistsPage(); }
+        };
+
+        navHome.addEventListener('click', (e) => { e.preventDefault(); showPage('home'); });
+        navLibrary.addEventListener('click', (e) => { e.preventDefault(); showPage('library', { name: 'Your Library' }); });
+        navPlaylists.addEventListener('click', (e) => { e.preventDefault(); showPage('playlists'); });
+        
+        youtubeClearBtn.addEventListener('click', () => {
+            youtubeResultsContainer.innerHTML = '';
+            youtubeSearchInput.value = '';
+            youtubeClearBtn.classList.add('hidden');
+            youtubeSearchInput.focus();
+        });
+
+        const handleFiles = (files) => {
+            const newFiles = Array.from(files).filter(f => f.type.startsWith('audio/'));
+            if (newFiles.length === 0) return;
+            showPage('library', { name: 'Your Library' });
+            
+            newFiles.forEach(file => {
+                const songId = 'song-' + Date.now() + Math.random();
+                // Create a temporary song object for immediate UI update
+                const tempSong = {
+                    type: 'file', id: songId,
+                    title: file.name.replace(/\.[^/.]+$/, ""),
+                    artist: 'Unknown Artist', duration: 0, pictureDataUrl: null, loading: true, dateAdded: Date.now()
+                };
+                allSongs.push(tempSong);
+                renderLibraryView();
+                // Process and save the full song object
+                processAndSaveSong(file, songId);
+            });
+        };
+
+        const processAndSaveSong = async (file, songId) => {
+            // Create the final song object structure
+            const finalSong = {
+                type: 'file',
+                id: songId,
+                file: file, // The file itself for DB storage
+                title: file.name.replace(/\.[^/.]+$/, ""), // Default title
+                artist: 'Unknown Artist', // Default artist
+                duration: 0,
+                pictureDataUrl: null,
+                dateAdded: Date.now()
+            };
+
+            try {
+                const tempAudioUrl = URL.createObjectURL(file);
+                finalSong.duration = await getAudioDuration(tempAudioUrl);
+                URL.revokeObjectURL(tempAudioUrl);
+
+                await libraryLoadPromise;
+
+                // Promise-wrap jsmediatags to await its completion
+                await new Promise(resolve => {
+                    window.jsmediatags.read(file, {
+                        onSuccess: (tag) => {
+                            finalSong.title = tag.tags.title || finalSong.title;
+                            finalSong.artist = tag.tags.artist || 'Unknown Artist';
+                            if (tag.tags.picture) {
+                                try {
+                                    const { data, format } = tag.tags.picture;
+                                    finalSong.pictureDataUrl = 'data:' + format + ';base64,' + arrayBufferToBase64(data);
+                                } catch (e) { console.error("Error processing album art:", e); }
+                            }
+                            resolve();
+                        },
+                        onError: (error) => {
+                            console.warn('jsmediatags error:', error.type, error.info);
+                            resolve(); // Still resolve to not break the flow
+                        }
+                    });
+                });
+
+            } catch (error) {
+                console.error('Metadata processing failed:', error);
+            } finally {
+                // We have the final song object. Now save to DB
+                await dbAddSong(finalSong);
+
+                // And update the placeholder in the main `allSongs` array
+                const songIndex = allSongs.findIndex(s => s.id === songId);
+                if (songIndex !== -1) {
+                    // The version for memory shouldn't have the file blob
+                    const memorySong = { ...finalSong };
+                    delete memorySong.file;
+                    allSongs[songIndex] = { ...memorySong, loading: false };
+                }
+
+                // Refresh the UI to show the final data
+                if (currentView.type === 'library') {
+                    renderLibraryView();
+                }
+            }
+        };
+
+        function arrayBufferToBase64(buffer) {
+            let binary = ''; const bytes = new Uint8Array(buffer); const len = bytes.byteLength;
+            for (let i = 0; i < len; i++) { binary += String.fromCharCode(bytes[i]); }
+            return window.btoa(binary);
+        }
+
+        const getAudioDuration = (url) => new Promise((resolve, reject) => {
+            const tempAudio = new Audio(url);
+            tempAudio.addEventListener('loadedmetadata', () => resolve(tempAudio.duration));
+            tempAudio.addEventListener('error', (e) => reject(e));
+        });
+
+        uploadArea.addEventListener('click', () => fileInput.click());
+        uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('border-purple-500', 'bg-black/50'); });
+        uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('border-purple-500', 'bg-black/50'));
+        uploadArea.addEventListener('drop', (e) => { e.preventDefault(); uploadArea.classList.remove('border-purple-500', 'bg-black/50'); handleFiles(e.dataTransfer.files); });
+        fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+        youtubeSearchForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const query = youtubeSearchInput.value.trim();
+            if (!query) return;
+
+            if (YOUTUBE_API_KEY === 'YOUR_API_KEY_HERE') {
+                showMessage("Please enter a valid YouTube API key in the script to enable search.");
+                return;
+            }
+
+            youtubeResultsContainer.innerHTML = '<p class="text-center text-gray-400 p-4">Searching...</p>';
+            try {
+                const searchUrl = 'https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=25&q=' + encodeURIComponent(query) + '&type=video&key=' + YOUTUBE_API_KEY;
+                const searchResponse = await fetch(searchUrl);
+                const searchData = await searchResponse.json();
+
+                if (searchData.error) { throw new Error(searchData.error.message); }
+                if (!searchData.items || searchData.items.length === 0) { 
+                    youtubeResultsContainer.innerHTML = '<p class="text-center text-gray-400 p-4">No results found.</p>'; 
+                    youtubeClearBtn.classList.remove('hidden');
+                    return; 
+                }
+
+                const videoIds = searchData.items.map(item => item.id.videoId).join(',');
+                const detailsUrl = 'https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails&id=' + videoIds + '&key=' + YOUTUBE_API_KEY;
+                const detailsResponse = await fetch(detailsUrl);
+                const detailsData = await detailsResponse.json();
+                renderYoutubeResults(detailsData.items);
+                youtubeClearBtn.classList.remove('hidden');
+            } catch (error) { 
+                console.error("YouTube API Error:", error); 
+                youtubeResultsContainer.innerHTML = '<p class="text-center text-red-400 p-4">Error: ' + error.message + '</p>'; 
+                youtubeClearBtn.classList.remove('hidden');
+            }
+        });
+
+        const renderYoutubeResults = (videos) => {
+            youtubeResultsContainer.innerHTML = '';
+            videos.forEach(video => {
+                const isAdded = allSongs.some(s => s.id === video.id);
+                const div = document.createElement('div');
+                div.className = 'flex items-center gap-3 p-2 bg-black transition-colors ' + (isAdded ? 'opacity-60' : 'hover:bg-gray-900 cursor-pointer');
+
+                let statusHtml = '';
+                if (isAdded) {
+                    statusHtml = '<i data-lucide="check" class="w-5 h-5 text-purple-400"></i>';
+                } else {
+                    const durationText = formatTime(parseYTDuration(video.contentDetails.duration));
+                    statusHtml = '<span class="text-xs text-gray-400">' + durationText + '</span>';
+                }
+
+                div.innerHTML =
+                    '<img src="' + video.snippet.thumbnails.default.url + '" class="w-16 h-12 object-cover shrink-0">' +
+                    '<div class="flex-grow min-w-0">' +
+                        '<p class="font-semibold text-white truncate text-sm">' + video.snippet.title + '</p>' +
+                        '<p class="text-xs text-gray-400 truncate">' + video.snippet.channelTitle + '</p>' +
+                    '</div>' +
+                    '<div class="w-10 text-right flex items-center justify-end">' +
+                        statusHtml +
+                    '</div>';
+                
+                if (!isAdded) {
+                    div.addEventListener('click', function() {
+                        const videoData = videos.find(v => v.id === video.id);
+                        addYoutubeSongToLibrary(videoData);
+                        
+                        this.classList.remove('hover:bg-gray-900', 'cursor-pointer');
+                        this.classList.add('opacity-60');
+                        this.querySelector('.w-10.text-right').innerHTML = '<i data-lucide="check" class="w-5 h-5 text-purple-400"></i>';
+                        lucide.createIcons({nodes: [this]});
+                    }, { once: true });
+                }
+                
+                youtubeResultsContainer.appendChild(div);
+            });
+            lucide.createIcons({nodes: Array.from(youtubeResultsContainer.querySelectorAll('[data-lucide]'))});
+        };
+
+        const addYoutubeSongToLibrary = (videoData) => {
+            if (!videoData) return;
+            const newSong = {
+                type: 'youtube', id: videoData.id, title: videoData.snippet.title, artist: videoData.snippet.channelTitle,
+                duration: parseYTDuration(videoData.contentDetails.duration), pictureDataUrl: videoData.snippet.thumbnails.high.url,
+                dateAdded: Date.now()
+            };
+            allSongs.push(newSong);
+            saveYoutubeSongs();
+            if (currentView.type === 'library') { renderLibraryView(); }
+        };
+
+        const parseYTDuration = (iso) => iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/).slice(1).reduce((acc, val, i) => acc + (parseInt(val || 0) * [3600, 60, 1][i]), 0);
+
+        const renderLibraryView = () => {
+            let baseSongs;
+            if (currentView.name === 'Your Library') {
+                playlistHeader.classList.add('hidden');
+                libraryTitle.classList.remove('hidden');
+                baseSongs = [...allSongs];
+                emptyLibraryMessage.innerHTML = '<i data-lucide="music" class="w-16 h-16 mx-auto text-gray-600"></i><h3 class="mt-4 text-lg font-semibold text-white">Library is Empty</h3><p class="mt-1 text-sm text-gray-400">Add music from the Home page.</p>';
+            } else {
+                libraryTitle.classList.add('hidden');
+                playlistHeader.classList.remove('hidden');
+                const playlist = playlists.find(p => p.id === currentView.id);
+                baseSongs = playlist ? playlist.songs.map(songId => allSongs.find(s => s.id === songId)).filter(Boolean) : [];
+                const totalDuration = baseSongs.reduce((acc, song) => acc + (song.duration || 0), 0);
+                
+                playlistHeader.innerHTML =
+                    '<div class="flex items-center gap-4">' +
+                        '<div class="w-24 h-24 bg-black grid grid-cols-2 grid-rows-2 overflow-hidden shrink-0 shadow-lg">' + generatePlaylistArtGridHTML(playlist) + '</div>' +
+                        '<div class="text-left">' +
+                            '<p class="text-sm font-semibold uppercase text-purple-400">Playlist</p>' +
+                            '<h1 class="text-3xl font-bold text-white break-words">' + currentView.name + '</h1>' +
+                            '<div class="mt-2 text-xs text-gray-400"><span>' + baseSongs.length + ' songs</span>, <span>~' + Math.round(totalDuration / 60) + ' min</span></div>' +
+                        '</div>' +
+                    '</div>';
+
+                emptyLibraryMessage.innerHTML = '<i data-lucide="list-music" class="w-16 h-16 mx-auto text-gray-600"></i><h3 class="mt-4 text-lg font-semibold text-white">Playlist is Empty</h3><p class="mt-1 text-sm text-gray-400">Add songs from your library.</p>';
+            }
+
+            baseSongs.sort((a,b) => {
+                if (currentSortOrder === 'a-z') return a.title.localeCompare(b.title);
+                if (currentSortOrder === 'z-a') return b.title.localeCompare(a.title);
+                if (currentSortOrder === 'date') return b.dateAdded - a.dateAdded;
+                return 0;
+            });
+            songsInView = baseSongs;
+
+            if (currentlyPlayingSongId) {
+                const newIndex = songsInView.findIndex(s => s.id === currentlyPlayingSongId);
+                currentSongIndexInView = newIndex !== -1 ? newIndex : -1;
+            }
+
+            libraryView.classList.toggle('hidden', songsInView.length === 0);
+            emptyLibraryMessage.classList.toggle('hidden', songsInView.length > 0);
+            renderSongList();
+            lucide.createIcons();
+        };
+
+        sortButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                if (button.dataset.sort === currentSortOrder) return;
+                currentSortOrder = button.dataset.sort;
+                sortButtons.forEach(btn => btn.classList.remove('active-sort'));
+                button.classList.add('active-sort'); renderLibraryView();
+            });
+        });
+
+        const renderSongList = () => {
+            songListContainer.innerHTML = '';
+            songsInView.forEach((song, index) => {
+                const div = document.createElement('div');
+                const isCurrent = song.id === currentlyPlayingSongId;
+                div.className = 'flex items-center p-2 mx-2 hover:bg-gray-900 group transition-colors cursor-pointer ' + (isCurrent ? 'active-song-row' : '');
+                div.dataset.songId = song.id;
+                
+                const albumArtHtml = song.pictureDataUrl
+                    ? '<img src="' + song.pictureDataUrl + '" class="h-full w-full object-cover">'
+                    : '<i data-lucide="music-2" class="text-gray-400"></i>';
+                const durationHtml = song.loading ? '...' : formatTime(song.duration);
+
+                div.innerHTML =
+                    '<div class="h-12 w-12 bg-black flex items-center justify-center shrink-0 relative">' +
+                        albumArtHtml +
+                    '</div>' +
+                    '<div class="flex-grow mx-3 min-w-0">' +
+                        '<p class="font-semibold text-white title-cell truncate">' + song.title + '</p>' +
+                        '<p class="text-sm text-gray-400 truncate">' + song.artist + '</p>' +
+                    '</div>' +
+                    '<div class="w-16 text-right text-gray-400 text-sm pr-2">' + durationHtml + '</div>' +
+                    '<button class="flex-shrink-0 text-gray-400 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity p-2" data-action="context-menu">' +
+                        '<i data-lucide="more-horizontal" class="h-5 w-5"></i>' +
+                    '</button>';
+
+                div.addEventListener('click', (e) => { if (!e.target.closest('[data-action="context-menu"]')) { isCurrent ? (isPlaying ? pauseSong() : playSong()) : playSongAtIndex(index); } });
+                div.querySelector('[data-action="context-menu"]').addEventListener('click', (e) => showContextMenu(e, song.id));
+                songListContainer.appendChild(div);
+            });
+             lucide.createIcons();
+        };
+
+        const renderPlaylistsPage = () => {
+            playlistsGrid.innerHTML = '';
+            if (playlists.length === 0) { playlistsGrid.innerHTML = '<p class="col-span-full text-center text-gray-400 p-8">No playlists created yet.</p>'; return; }
+            playlists.forEach(playlist => {
+                const div = document.createElement('div');
+                div.className = 'bg-black p-3 hover:bg-gray-900 transition-colors flex items-center gap-4 relative group';
+                div.dataset.playlistId = playlist.id;
+
+                div.innerHTML =
+                    '<div class="w-16 h-16 bg-black grid grid-cols-2 grid-rows-2 overflow-hidden shrink-0 cursor-pointer" data-action="view-playlist">' + generatePlaylistArtGridHTML(playlist) + '</div>' +
+                    '<div class="flex-grow cursor-pointer min-w-0" data-action="view-playlist">' +
+                        '<h4 class="font-bold text-white text-lg truncate playlist-name-text">' + playlist.name + '</h4>' +
+                        '<p class="text-sm text-gray-400">' + playlist.songs.length + ' songs</p>' +
+                    '</div>' +
+                    '<button class="text-gray-400 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity p-2" data-action="playlist-menu">' +
+                        '<i data-lucide="more-vertical" class="h-5 w-5"></i>' +
+                    '</button>';
+                    
+                div.querySelectorAll('[data-action="view-playlist"]').forEach(el => el.addEventListener('click', () => { if (!isRenaming) showPage('library', { name: playlist.name, id: playlist.id }) }));
+                div.querySelector('[data-action="playlist-menu"]').addEventListener('click', (e) => showPlaylistContextMenu(e, playlist.id));
+                playlistsGrid.appendChild(div);
+            });
+            lucide.createIcons();
+        }
+        
+        function generatePlaylistArtGridHTML(playlist) {
+            if (!playlist) return '';
+            const artSongs = playlist.songs.slice(0, 4).map(id => allSongs.find(s => s.id === id)).filter(Boolean);
+            let html = '';
+            for (let i = 0; i < 4; i++) {
+                const song = artSongs[i];
+                if (song && song.pictureDataUrl) {
+                    html += '<img src="' + song.pictureDataUrl + '" class="w-full h-full object-cover">';
+                } else {
+                    html += '<div class="w-full h-full bg-black flex items-center justify-center"><i data-lucide="music-2" class="w-1/2 h-1/2 text-gray-500"></i></div>';
+                }
+            }
+            return html;
+        }
+
+        const showCreatePlaylistPage = () => {
+            newPlaylistNameInput.value = '';
+            selectedSongsForCreation.clear();
+            renderCreationSongList();
+            pages.forEach(page => page.classList.add('hidden'));
+            document.getElementById('page-create-playlist').classList.remove('hidden');
+        };
+
+        const renderCreationSongList = () => {
+            creationSongList.innerHTML = '';
+            const sortedCreationSongs = [...allSongs].sort((a,b) => b.dateAdded - a.dateAdded);
+
+            if (sortedCreationSongs.length === 0) {
+                creationSongList.innerHTML = '<p class="p-4 text-gray-400 text-center">Your library is empty. Add songs from the Home page first.</p>';
+                return;
+            }
+            sortedCreationSongs.forEach(song => {
+                const isSelected = selectedSongsForCreation.has(song.id);
+                const div = document.createElement('div');
+                div.className = 'flex items-center p-2 cursor-pointer hover:bg-gray-900 m-1 ' + (isSelected ? 'playlist-song-selected' : '');
+                div.dataset.songId = song.id;
+
+                const albumArtHtml = song.pictureDataUrl
+                    ? '<img src="' + song.pictureDataUrl + '" class="h-full w-full object-cover">'
+                    : '<i data-lucide="music-2" class="text-gray-400"></i>';
+                
+                const checkboxHtml = isSelected
+                    ? '<i data-lucide="check-square" class="text-purple-400"></i>'
+                    : '<i data-lucide="square" class="text-gray-500"></i>';
+
+                div.innerHTML =
+                    '<div class="w-8 flex items-center justify-center mr-3">' + checkboxHtml + '</div>' +
+                    '<div class="h-10 w-10 bg-black flex items-center justify-center shrink-0 mr-4">' + albumArtHtml + '</div>' +
+                    '<div class="min-w-0">' +
+                        '<p class="font-medium text-white truncate">' + song.title + '</p>' +
+                        '<p class="text-xs text-gray-400 truncate">' + song.artist + '</p>' +
+                    '</div>';
+                
+                div.addEventListener('click', () => {
+                    if (selectedSongsForCreation.has(song.id)) {
+                        selectedSongsForCreation.delete(song.id);
+                    } else {
+                        selectedSongsForCreation.add(song.id);
+                    }
+                    renderCreationSongList();
+                });
+                creationSongList.appendChild(div);
+            });
+            lucide.createIcons();
+        };
+
+        createPlaylistBtn.addEventListener('click', showCreatePlaylistPage);
+        
+        cancelCreationBtn.addEventListener('click', () => {
+            showPage('playlists');
+        });
+
+        saveCreationBtn.addEventListener('click', () => {
+            const name = newPlaylistNameInput.value.trim();
+            if (name && selectedSongsForCreation.size > 0) {
+                playlists.push({ id: 'pl-' + Date.now(), name, songs: [...selectedSongsForCreation] });
+                savePlaylists();
+                showPage('playlists');
+            } else if (!name) {
+                showMessage("Please enter a playlist name.");
+            } else {
+                showMessage("Please select at least one song.");
+            }
+        });
+
+        const startRenamePlaylist = (playlistId) => {
+            if (isRenaming) return; isRenaming = true;
+            const playlistCard = playlistsGrid.querySelector('[data-playlist-id="' + playlistId + '"]');
+            const nameElement = playlistCard.querySelector('.playlist-name-text');
+            const playlist = playlists.find(p => p.id === playlistId);
+            if (!playlistCard || !nameElement || !playlist) { isRenaming = false; return; }
+            const inputContainer = nameElement.parentElement;
+            const input = document.createElement('input');
+            input.type = 'text'; input.value = playlist.name;
+            input.className = 'w-full bg-black border border-gray-700 text-white font-bold text-lg p-1 focus:outline-none focus:ring-2 focus:ring-white';
+            const finishRename = () => { const newName = input.value.trim(); if (newName && newName !== playlist.name) { playlist.name = newName; savePlaylists();} isRenaming = false; renderPlaylistsPage(); };
+            input.addEventListener('blur', finishRename, { once: true });
+            input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } else if (e.key === 'Escape') { isRenaming = false; renderPlaylistsPage(); } });
+            nameElement.style.display = 'none'; inputContainer.insertBefore(input, nameElement);
+            input.focus(); input.select();
+        };
+
+        const showContextMenu = (e, songId) => {
+            e.stopPropagation(); hideContextMenu(); const song = allSongs.find(s => s.id === songId); if (!song) return;
+            let removeOption = (currentView.type === 'library' && currentView.name !== 'Your Library')
+                ? '<div class="p-2 hover:bg-gray-900 mx-1 cursor-pointer flex items-center gap-3" data-action="remove-from-playlist" data-song-id="' + songId + '"><i data-lucide="list-minus" class="w-4 h-4"></i> Remove from Playlist</div>'
+                : '<div class="p-2 hover:bg-gray-900 mx-1 cursor-pointer flex items-center gap-3 text-red-400" data-action="delete-from-library" data-song-id="' + songId + '"><i data-lucide="trash-2" class="w-4 h-4"></i> Delete from Library</div>';
+            contextMenuContent.innerHTML = '<div class="text-sm" id="add-to-playlist-submenu-container"><div class="p-2 hover:bg-gray-900 mx-1 cursor-pointer flex items-center gap-3" data-action="add-to-playlist"><i data-lucide="list-plus" class="w-4 h-4"></i>Add to Playlist</div></div> <hr class="border-gray-800 my-1"> ' + removeOption;
+            positionAndShowMenu(e.target);
+            contextMenu.querySelector('[data-action="add-to-playlist"]').addEventListener('mouseenter', (ev) => showAddToPlaylistSubmenu(ev.target, songId));
+            contextMenu.querySelector('[data-action="remove-from-playlist"]')?.addEventListener('click', () => removeSongFromPlaylist(songId));
+            contextMenu.querySelector('[data-action="delete-from-library"]')?.addEventListener('click', () => confirmDeleteSong(songId));
+            lucide.createIcons();
+        };
+
+        const showPlaylistContextMenu = (e, playlistId) => {
+             e.stopPropagation(); hideContextMenu(); const playlist = playlists.find(p => p.id === playlistId); if (!playlist) return;
+             contextMenuContent.innerHTML =
+                '<div class="p-2 hover:bg-gray-900 mx-1 cursor-pointer flex items-center gap-3" data-action="play-playlist"><i data-lucide="play-circle" class="w-4 h-4"></i> Play</div>' +
+                '<div class="p-2 hover:bg-gray-900 mx-1 cursor-pointer flex items-center gap-3" data-action="rename-playlist"><i data-lucide="edit-3" class="w-4 h-4"></i> Rename</div>' +
+                '<hr class="border-gray-800 my-1">' +
+                '<div class="p-2 hover:bg-gray-900 mx-1 cursor-pointer flex items-center gap-3 text-red-400" data-action="delete-playlist"><i data-lucide="trash-2" class="w-4 h-4"></i> Delete</div>';
+             positionAndShowMenu(e.target.closest('button'));
+             contextMenu.querySelector('[data-action="play-playlist"]').addEventListener('click', () => { hideContextMenu(); showPage('library', { name: playlist.name, id: playlist.id }); if(songsInView.length > 0) playSongAtIndex(0); });
+             contextMenu.querySelector('[data-action="rename-playlist"]').addEventListener('click', () => { hideContextMenu(); startRenamePlaylist(playlist.id); });
+             contextMenu.querySelector('[data-action="delete-playlist"]').addEventListener('click', () => { hideContextMenu(); confirmDeletePlaylist(playlist.id); });
+             lucide.createIcons();
+        }
+
+        const positionAndShowMenu = (target) => {
+             const rect = target.getBoundingClientRect(); contextMenu.classList.remove('hidden');
+             const menuW = contextMenu.offsetWidth, menuH = contextMenu.offsetHeight;
+             let left = rect.left, top = rect.bottom;
+             if (left + menuW > window.innerWidth - 16) { left = window.innerWidth - menuW - 16; }
+             if (top + menuH > window.innerHeight - 16) { top = rect.top - menuH; }
+             contextMenu.style.top = top + 'px'; contextMenu.style.left = left + 'px';
+        }
+
+        const showAddToPlaylistSubmenu = (button, songId) => {
+            document.getElementById('context-submenu')?.remove();
+            const submenu = document.createElement('div'); submenu.id = 'context-submenu';
+            submenu.className = 'absolute bg-black shadow-lg p-1 min-w-[150px] border border-gray-800';
+            submenu.innerHTML = playlists.length > 0 ? playlists.map(p => '<div class="p-2 text-sm hover:bg-gray-900 cursor-pointer" data-playlist-id="' + p.id + '">' + p.name + '</div>').join('') : '<div class="p-2 text-sm text-gray-400">No playlists</div>';
+            const btnRect = button.getBoundingClientRect(); document.body.appendChild(submenu); const subRect = submenu.getBoundingClientRect();
+            let left = btnRect.right; if (left + subRect.width > window.innerWidth - 10) { left = btnRect.left - subRect.width; }
+            let top = btnRect.top; if (top + subRect.height > window.innerHeight -10) { top = window.innerHeight - subRect.height - 10; }
+            submenu.style.left = left + 'px'; submenu.style.top = top + 'px';
+            submenu.querySelectorAll('[data-playlist-id]').forEach(item => { item.addEventListener('click', (e) => { addSongToPlaylist(songId, e.target.dataset.playlistId); hideContextMenu(); }); });
+        };
+
+        const hideContextMenu = () => { contextMenu.classList.add('hidden'); document.getElementById('context-submenu')?.remove(); };
+        document.addEventListener('click', (e) => { if (!isRenaming) { hideContextMenu(); } });
+
+        const addSongToPlaylist = (songId, playlistId) => {
+            const playlist = playlists.find(p => p.id === playlistId);
+            if (playlist && !playlist.songs.includes(songId)) {
+                playlist.songs.push(songId);
+                savePlaylists();
+                showMessage(allSongs.find(s=>s.id===songId).title + ' added to ' + playlist.name);
+            } else {
+                showMessage('Song already in ' + playlist.name);
+            }
+        };
+
+        const removeSongFromPlaylist = (songId) => { const playlist = playlists.find(p => p.id === currentView.id); if(playlist) { playlist.songs = playlist.songs.filter(id => id !== songId); savePlaylists(); renderLibraryView(); }};
+        const confirmDeletePlaylist = (playlistId) => { const playlist = playlists.find(p => p.id === playlistId); if (!playlist) return; confirmationText.textContent = 'This will permanently delete the playlist "' + playlist.name + '".'; confirmationModal.classList.remove('hidden'); confirmAction = () => { playlists = playlists.filter(p => p.id !== playlistId); savePlaylists(); renderPlaylistsPage(); }; };
+        const confirmDeleteSong = (songId) => { const song = allSongs.find(s => s.id === songId); if (!song) return; confirmationText.textContent = 'This will permanently delete "' + song.title + '" from your library and all playlists.'; confirmationModal.classList.remove('hidden'); confirmAction = () => deleteSongFromLibrary(songId); };
+        
+        const deleteSongFromLibrary = async (songId) => {
+            const song = allSongs.find(s => s.id === songId);
+            if (!song) return;
+
+            // Remove from main array
+            allSongs = allSongs.filter(s => s.id !== songId);
+            
+            // Remove from storage
+            if (song.type === 'file') {
+                await dbDeleteSong(songId);
+            } else if (song.type === 'youtube') {
+                saveYoutubeSongs();
+            }
+
+            // Remove from all playlists
+            playlists.forEach(p => { p.songs = p.songs.filter(id => id !== songId); });
+            savePlaylists();
+
+            // Refresh UI
+            if (currentView.type === 'library') renderLibraryView(); 
+            if (currentView.type === 'playlists') renderPlaylistsPage();
+        };
+
+        const playSong = () => { if (songsInView.length === 0) return; if (activePlayerType === 'file' && audioPlayer.src) { audioPlayer.play(); } else if (activePlayerType === 'youtube' && ytPlayerReady) { ytPlayer.playVideo(); } };
+        const pauseSong = () => { if (activePlayerType === 'file') { audioPlayer.pause(); } else if (activePlayerType === 'youtube') { ytPlayer.pauseVideo(); } };
+        
+        const updatePlayPauseButton = () => { playIcon.classList.toggle('hidden', isPlaying); pauseIcon.classList.toggle('hidden', !isPlaying); };
+        audioPlayer.addEventListener('play', () => { isPlaying = true; updatePlayPauseButton(); renderSongList(); });
+        audioPlayer.addEventListener('pause', () => { isPlaying = false; updatePlayPauseButton(); renderSongList(); });
+        const playSongAtIndex = (index) => { loadSong(index); };
+
+        const loadSong = async (index) => {
+            if (songsInView.length === 0 || index < 0 || index >= songsInView.length) return;
+            audioPlayer.pause(); audioPlayer.src = '';
+            stopYTProgressTimer();
+            if (ytPlayerReady && ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== YT.PlayerState.UNSTARTED) { ytPlayer.stopVideo(); }
+
+            currentSongIndexInView = index; 
+            const songData = songsInView[index]; 
+            activePlayerType = songData.type;
+            currentlyPlayingSongId = songData.id;
+
+            currentSongTitle.textContent = songData.title; currentSongArtist.textContent = songData.artist;
+            currentArtImg.src = songData.pictureDataUrl || ''; currentArtImg.classList.toggle('hidden', !songData.pictureDataUrl);
+            currentArtIcon.classList.toggle('hidden', !!songData.pictureDataUrl);
+            [playPauseBtn, prevBtn, nextBtn, shuffleBtn, repeatBtn].forEach(b => b.disabled = songData.loading);
+            
+            if (songData.loading) { return; }
+
+            if (songData.type === 'file') {
+                try {
+                    const songFromDb = await dbGetSong(songData.id);
+                    if (songFromDb && songFromDb.file) {
+                        const url = URL.createObjectURL(songFromDb.file);
+                        audioPlayer.src = url;
+                        // Revoke old URL if it exists
+                        audioPlayer.addEventListener('loadstart', () => {
+                            if (audioPlayer.previousUrl) URL.revokeObjectURL(audioPlayer.previousUrl);
+                             audioPlayer.previousUrl = url;
+                        });
+                        playSong();
+                    } else {
+                        throw new Error("File not found in database.");
+                    }
+                } catch (error) {
+                    console.error("Error loading file song:", error);
+                    showMessage("Could not load song file.");
+                }
+            } 
+            else if (songData.type === 'youtube') { 
+                if (ytPlayerReady) { ytPlayer.loadVideoById(songData.id); } 
+                else { showMessage("YouTube player is not ready yet."); } 
+            }
+        };
+        
+        const nextSong = () => {
+            if (songsInView.length === 0) return;
+            let nextIndex = isShuffled ? (songsInView.length > 1 ? (_ => { let i; do { i = Math.floor(Math.random() * songsInView.length); } while (i === currentSongIndexInView); return i; })() : 0) : (currentSongIndexInView + 1) % songsInView.length;
+            loadSong(nextIndex);
+        };
+
+        const prevSong = () => { 
+            const newTime = activePlayerType === 'file' ? audioPlayer.currentTime : (ytPlayerReady ? ytPlayer.getCurrentTime() : 0);
+            if (newTime > 3) {
+                 if(activePlayerType === 'file') audioPlayer.currentTime = 0;
+                 else if (ytPlayerReady) ytPlayer.seekTo(0);
+            } else {
+                loadSong((currentSongIndexInView - 1 + songsInView.length) % songsInView.length); 
+            }
+        };
+        
+        playPauseBtn.addEventListener('click', () => isPlaying ? pauseSong() : playSong());
+        prevBtn.addEventListener('click', prevSong);
+        nextBtn.addEventListener('click', nextSong);
+        
+        audioPlayer.addEventListener('ended', () => {
+            if (repeatState === 'one') { playSongAtIndex(currentSongIndexInView); return; }
+            if (repeatState === 'none' && !isShuffled && currentSongIndexInView === songsInView.length - 1) { 
+                isPlaying = false; 
+                currentlyPlayingSongId = null;
+                updatePlayPauseButton(); 
+                renderSongList(); 
+            } else { 
+                nextSong(); 
+            }
+        });
+
+        shuffleBtn.addEventListener('click', () => { isShuffled = !isShuffled; shuffleBtn.classList.toggle('text-purple-500', isShuffled); shuffleDot.classList.toggle('hidden', !isShuffled); });
+        repeatBtn.addEventListener('click', () => {
+            if (repeatState === 'none') {
+                repeatState = 'all';
+                repeatBtn.classList.add('text-purple-500');
+                repeatBtn.innerHTML = '<i data-lucide="repeat" class="w-5 h-5"></i>';
+            } else if (repeatState === 'all') {
+                repeatState = 'one';
+                repeatBtn.innerHTML = '<i data-lucide="repeat-1" class="w-5 h-5"></i>';
+            } else {
+                repeatState = 'none';
+                repeatBtn.classList.remove('text-purple-500');
+                repeatBtn.innerHTML = '<i data-lucide="repeat" class="w-5 h-5"></i>';
+            }
+            lucide.createIcons({nodes: [repeatBtn]});
+        });
+
+        audioPlayer.addEventListener('timeupdate', () => { 
+            let duration, currentTime;
+            if(activePlayerType === 'file') { duration = audioPlayer.duration; currentTime = audioPlayer.currentTime; } 
+            else if (ytPlayerReady && ytPlayer.getDuration) { duration = ytPlayer.getDuration(); currentTime = ytPlayer.getCurrentTime(); } 
+            else { return; }
+            if (isNaN(duration)) return;
+            progressBar.max = duration; progressBar.value = currentTime; 
+            currentTimeEl.textContent = formatTime(currentTime); totalDurationEl.textContent = formatTime(duration);
+        });
+
+        progressBar.addEventListener('input', () => { if (activePlayerType === 'file') { audioPlayer.currentTime = progressBar.value; } else if (activePlayerType === 'youtube' && ytPlayerReady) { ytPlayer.seekTo(progressBar.value, true); } });
+        
+        const formatTime = (s) => {
+            if (!s || isNaN(s)) {
+                return '0:00';
+            }
+            const minutes = Math.floor(s / 60);
+            const seconds = Math.floor(s % 60).toString().padStart(2, '0');
+            return minutes + ":" + seconds;
+        };
+
+        const showMessage = (msg) => { messageText.textContent = msg; messageModal.classList.remove('hidden'); };
+        messageOkBtn.addEventListener('click', () => messageModal.classList.add('hidden'));
+        confirmationCancelBtn.addEventListener('click', () => { confirmationModal.classList.add('hidden'); confirmAction = null; });
+        confirmationConfirmBtn.addEventListener('click', () => { if(confirmAction) confirmAction(); confirmationModal.classList.add('hidden'); confirmAction = null; });
+
+        [playPauseBtn, prevBtn, nextBtn, shuffleBtn, repeatBtn].forEach(b => b.disabled = true);
+        loadInitialData(); // Load all saved data on startup
+    });
+    </script>
+</body>
+</html>
